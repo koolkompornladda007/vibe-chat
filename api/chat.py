@@ -29,6 +29,29 @@ KNOWLEDGE_MODELS      = {"knowledgeai"}
 KL5_MODELS            = {"kl5"}
 
 
+# ── Fallback / retry ──────────────────────────────────────────────────────
+# Models to switch to automatically when the primary one is overloaded.
+# gemma-* is often throttled (very slow TTFB / 503) while gemini-3.5-flash-lite
+# responds in ~1s, so the gemini flash model is the universal fallback.
+FALLBACK_MODELS = {
+    "gemma-4-31b-it":        "gemini-3.5-flash-lite",
+    "gemma-4-26b-a4b-it":    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite": "gemini-3.5-flash-lite",
+    "gemini-3.5-flash-lite": "gemma-4-31b-it",
+}
+
+
+class ModelBusyError(Exception):
+    """Raised when the upstream model is overloaded (429/503 / high demand)."""
+
+
+def _is_busy_error(e):
+    if isinstance(e, urllib.error.HTTPError) and e.code in (429, 500, 503):
+        return True
+    msg = getattr(e, "message", "") or ""
+    return any(k in msg.lower() for k in ("high demand", "overloaded", "try again later"))
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────
 def _cors_headers():
     return {
@@ -103,11 +126,34 @@ def stream_generate_content(model, contents, thinking=False):
         payload_dict["generationConfig"] = {"thinkingConfig": {"thinkingLevel": "high"}}
 
     data = json.dumps(payload_dict).encode("utf-8")
-    req  = urllib.request.Request(url, data=data,
-                                   headers={"Content-Type": "application/json"},
-                                   method="POST")
+
+    # At most one quick retry on busy errors — falling back to another
+    # model is more effective than retrying a throttled one.
+    for attempt in range(2):
+        req  = urllib.request.Request(url, data=data,
+                                      headers={"Content-Type": "application/json"},
+                                      method="POST")
+        try:
+            resp = urllib.request.urlopen(req, timeout=120)
+            break
+        except urllib.error.HTTPError as e:
+            e.read()
+            if _is_busy_error(e):
+                if attempt < 1:
+                    time.sleep(0.5)
+                    continue
+                raise ModelBusyError(f"model {model} is overloaded (HTTP {e.code})")
+            raise
+        except Exception:
+            if attempt < 1:
+                time.sleep(0.5)
+                continue
+            raise
+    else:
+        raise ModelBusyError(f"model {model} is overloaded")
+
     t0 = time.monotonic()
-    with urllib.request.urlopen(req, timeout=120) as resp:
+    with resp:
         for raw_line in resp:
             line = raw_line.decode("utf-8").rstrip("\n")
             if not line.startswith("data: "):
@@ -228,10 +274,27 @@ def chat():
             return resp
 
         # ── Gemini streaming ──────────────────────────────────────────
+        def _thinking_for(m):
+            return thinking and m in GEMMA_THINKING_MODELS
+
+        def _stream(m):
+            for chunk in stream_generate_content(m, history, thinking=_thinking_for(m)):
+                yield f"data: {chunk}\n"
+
         def generate():
+            used_model = model
             try:
-                for chunk in stream_generate_content(model, history, thinking=thinking):
-                    yield f"data: {chunk}\n"
+                yield from _stream(used_model)
+            except ModelBusyError:
+                # Primary model overloaded -> switch to fallback model
+                fallback = FALLBACK_MODELS.get(model)
+                if fallback:
+                    try:
+                        yield from _stream(fallback)
+                        return
+                    except ModelBusyError:
+                        pass
+                yield f"data: {json.dumps({'error': 'โมเดลกำลังมีผู้ใช้หนาแน่น กรุณาลองใหม่อีกครั้ง'})}\n"
             except urllib.error.HTTPError as e:
                 err_body = e.read().decode("utf-8", errors="ignore")
                 try:
