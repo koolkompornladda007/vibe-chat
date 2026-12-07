@@ -212,10 +212,57 @@ def call_interactions(model, history):
 def status():
     if request.method == "OPTIONS":
         return Response("", status=204, headers=_cors_headers())
+
+    diag = {}
+    try:
+        import socket as _socket
+        import ssl as _ssl
+        host, port = "generativelanguage.googleapis.com", 443
+
+        # 1) DNS: what address families do we resolve to?
+        t = time.monotonic()
+        addrs = _socket.getaddrinfo(host, port)
+        dns_ms = round((time.monotonic() - t) * 1000)
+        families = sorted({a[0].name for a in addrs})
+
+        def _connect_ttfb(family_filter):
+            t = time.monotonic()
+            infos = [a for a in addrs if family_filter(a[0])]
+            if not infos:
+                return None
+            s = _socket.socket(infos[0][0], _socket.SOCK_STREAM)
+            s.settimeout(10)
+            try:
+                s.connect(infos[0][4])
+                connect_ms = round((time.monotonic() - t) * 1000)
+                ctx = _ssl.create_default_context()
+                with ctx.wrap_socket(s, server_hostname=host) as ts:
+                    ts.sendall(f"GET /v1beta/models?key=x HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+                    ts.recv(64)
+                    return {"connect_ms": connect_ms,
+                            "ttfb_ms": round((time.monotonic() - t) * 1000),
+                            "peer": infos[0][4][0]}
+            except Exception as ex:
+                return {"error": str(ex), "elapsed_ms": round((time.monotonic() - t) * 1000)}
+            finally:
+                try: s.close()
+                except Exception: pass
+
+        diag = {
+            "dns_ms": dns_ms,
+            "families": families,
+            "default": _connect_ttfb(lambda f: True),
+            "ipv4": _connect_ttfb(lambda f: f == _socket.AF_INET),
+            "ipv6": _connect_ttfb(lambda f: f == _socket.AF_INET6),
+        }
+    except Exception as e:
+        diag = {"error": str(e)}
+
     resp = jsonify({
         "persona_active": bool(DEFAULT_PERSONA),
         "kl5_active": bool(KL5_API_KEY),
         "knowledge_active": bool(KNOWLEDGE_API_KEY),
+        "diag": diag,
     })
     resp.headers.update(_cors_headers())
     return resp
