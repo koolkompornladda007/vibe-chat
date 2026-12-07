@@ -134,7 +134,7 @@ def stream_generate_content(model, contents, thinking=False):
                                       headers={"Content-Type": "application/json"},
                                       method="POST")
         try:
-            resp = urllib.request.urlopen(req, timeout=120)
+            resp = urllib.request.urlopen(req, timeout=30)
             break
         except urllib.error.HTTPError as e:
             e.read()
@@ -148,7 +148,7 @@ def stream_generate_content(model, contents, thinking=False):
             if attempt < 1:
                 time.sleep(0.5)
                 continue
-            raise
+            raise ModelBusyError(f"model {model} is not responding (timeout)")
     else:
         raise ModelBusyError(f"model {model} is overloaded")
 
