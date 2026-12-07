@@ -1,0 +1,8 @@
+{
+  "outputDirectory": "public",
+  "routes": [
+    { "src": "/api/chat",   "dest": "/api/chat.py" },
+    { "src": "/api/status", "dest": "/api/chat.py" },
+    { "src": "/(.*)",       "dest": "/index.html"  }
+  ]
+}

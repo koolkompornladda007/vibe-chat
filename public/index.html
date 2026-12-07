@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gemini Chat</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --sidebar-bg: #f9f9f9; --sidebar-w: 256px; --main-bg: #ffffff;
+  --border: #e5e5e5; --text: #0d0d0d; --text-dim: #8e8ea0;
+  --hover-bg: #ececec; --active-bg: #e3e3e3; --input-bg: #f4f4f4;
+  --send-bg: #1a1a1a; --send-hover: #333; --user-bg: #f4f4f4;
+  --danger: #c0392b; --tag-bg: #eef2ff; --tag-text: #4338ca;
+  --sans: ui-sans-serif,-apple-system,"Segoe UI","Sarabun",sans-serif;
+}
+html,body{height:100%;font-family:var(--sans);background:var(--main-bg);color:var(--text);overflow:hidden;}
+.app{display:flex;height:100vh;}
+
+/* SIDEBAR */
+.sidebar{width:var(--sidebar-w);background:var(--sidebar-bg);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow:hidden;}
+.sidebar-top{padding:14px 10px 6px;}
+.brand{font-size:15px;font-weight:700;padding:4px 6px 10px;}
+.new-btn{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:10px;background:transparent;border:none;cursor:pointer;font-size:13.5px;font-family:var(--sans);color:var(--text);transition:background .15s;}
+.new-btn:hover{background:var(--hover-bg);}
+.section-label{font-size:11px;font-weight:500;color:var(--text-dim);padding:10px 14px 4px;letter-spacing:.03em;}
+.model-speeds{padding:4px 10px 8px;display:flex;flex-direction:column;gap:4px;}
+.speed-row{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:8px;font-size:11.5px;background:var(--main-bg);border:1px solid var(--border);cursor:pointer;transition:background .12s;}
+.speed-row:hover{background:var(--hover-bg);}
+.speed-row.current{border-color:#a5b4fc;background:#eef2ff;}
+.speed-name{font-weight:600;font-size:12px;}
+.speed-bar-wrap{display:flex;align-items:center;gap:6px;}
+.speed-bar{height:5px;border-radius:3px;background:var(--border);width:52px;}
+.speed-fill{height:100%;border-radius:3px;}
+.speed-label{font-size:10.5px;color:var(--text-dim);width:44px;text-align:right;}
+
+/* history */
+.hist-toolbar{display:flex;align-items:center;gap:6px;padding:2px 8px 4px;}
+.hist-del-sel{display:none;padding:3px 10px;font-size:11.5px;background:var(--danger);color:#fff;border:none;border-radius:8px;cursor:pointer;}
+.hist-del-sel.show{display:block;}
+.history-list{flex:1;overflow-y:auto;padding:0 8px 12px;}
+.history-list::-webkit-scrollbar{width:4px;}
+.history-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.history-item{display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:13px;transition:background .12s;user-select:none;}
+.history-item:hover{background:var(--hover-bg);}
+.history-item.active{background:var(--active-bg);font-weight:500;}
+.history-item input[type=checkbox]{flex-shrink:0;width:14px;height:14px;cursor:pointer;accent-color:var(--danger);}
+.history-item .hi-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+.sidebar-footer{padding:10px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--text-dim);display:flex;align-items:center;justify-content:space-between;}
+.admin-link{font-size:11px;color:var(--text-dim);cursor:pointer;text-decoration:none;}
+.admin-link:hover{color:var(--text);}
+
+/* MAIN */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;}
+.empty h2{font-size:22px;font-weight:600;}
+.empty p{font-size:14px;color:var(--text-dim);}
+#chat{flex:1;overflow-y:auto;padding:20px 0 4px;display:none;flex-direction:column;}
+#chat::-webkit-scrollbar{width:6px;}
+#chat::-webkit-scrollbar-thumb{background:var(--border);border-radius:6px;}
+.msg-wrap{width:100%;max-width:740px;margin:0 auto;padding:4px 24px;}
+.row-user{display:flex;justify-content:flex-end;margin:2px 0;}
+.row-user .bubble{background:var(--user-bg);border-radius:18px;padding:11px 15px;font-size:14.5px;line-height:1.6;max-width:82%;white-space:pre-wrap;word-wrap:break-word;}
+.row-bot{display:flex;align-items:flex-start;gap:10px;margin:6px 0;}
+.avatar{width:28px;height:28px;border-radius:50%;background:#19c37d;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;}
+.avatar svg{width:15px;height:15px;fill:white;}
+.bot-body{flex:1;min-width:0;}
+.row-bot .bubble{font-size:14.5px;line-height:1.75;white-space:pre-wrap;word-wrap:break-word;}
+.citations-bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.cite-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:12px;background:var(--tag-bg);color:var(--tag-text);border:1px solid #c7d2fe;text-decoration:none;transition:background .15s;}
+.cite-chip:hover{background:#e0e7ff;}
+.cite-chip svg{width:11px;height:11px;flex-shrink:0;}
+.speed-tag{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text-dim);margin-top:5px;}
+.speed-tag svg{width:11px;height:11px;}
+.row-system{display:flex;justify-content:center;margin:6px 0;}
+.row-system .bubble{font-size:12px;color:var(--text-dim);font-style:italic;}
+.row-error{display:flex;align-items:flex-start;gap:10px;margin:4px 0;}
+.row-error .bubble{font-size:13.5px;color:var(--danger);background:#fff5f5;border:1px solid #ffc9c9;border-radius:12px;padding:9px 13px;flex:1;}
+.typing-dots{display:inline-flex;gap:4px;align-items:center;padding:5px 0;}
+.typing-dots span{width:7px;height:7px;border-radius:50%;background:var(--text-dim);animation:blink 1.2s infinite ease-in-out;}
+.typing-dots span:nth-child(2){animation-delay:.2s;}
+.typing-dots span:nth-child(3){animation-delay:.4s;}
+@keyframes blink{0%,60%,100%{opacity:.25;transform:scale(.8)}30%{opacity:1;transform:scale(1)}}
+.cursor{display:inline-block;width:2px;height:1em;background:var(--text);vertical-align:text-bottom;animation:blink-cur .7s infinite;margin-left:1px;}
+@keyframes blink-cur{0%,100%{opacity:1}50%{opacity:0}}
+
+/* COMPOSER */
+#composer{flex-shrink:0;padding:10px 24px 18px;background:var(--main-bg);}
+.composer-inner{max-width:740px;margin:0 auto;}
+.attach-preview{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;}
+.attach-thumb{position:relative;}
+.attach-thumb img{width:60px;height:60px;object-fit:cover;border-radius:8px;border:1px solid var(--border);}
+.attach-thumb .rm,.attach-file .rm{background:#555;color:#fff;border:none;border-radius:50%;width:16px;height:16px;font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;position:absolute;top:-5px;right:-5px;}
+.attach-file{display:flex;align-items:center;gap:5px;background:var(--input-bg);border:1px solid var(--border);border-radius:8px;padding:4px 8px;font-size:12px;position:relative;}
+.attach-file .rm{position:static;background:none;color:var(--text-dim);font-size:13px;width:auto;height:auto;border-radius:0;}
+.toggles-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;}
+.toggle-chip{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:12px;border:1px solid var(--border);background:var(--main-bg);cursor:pointer;transition:background .15s,border-color .15s;user-select:none;}
+.toggle-chip.on{background:var(--tag-bg);border-color:#a5b4fc;color:var(--tag-text);}
+.toggle-chip.disabled{opacity:.4;pointer-events:none;}
+.toggle-chip svg{width:12px;height:12px;}
+.model-pill-wrap{margin-left:auto;position:relative;}
+.model-pill{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:500;border:1px solid var(--border);background:var(--main-bg);cursor:pointer;transition:background .15s;white-space:nowrap;}
+.model-pill:hover{background:var(--hover-bg);}
+.model-pill svg{width:11px;height:11px;}
+.model-dropdown{display:none;position:absolute;bottom:calc(100% + 6px);right:0;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.1);min-width:210px;overflow:hidden;z-index:100;}
+.model-dropdown.open{display:block;}
+.model-opt{padding:10px 14px;font-size:13px;cursor:pointer;display:flex;flex-direction:column;gap:2px;transition:background .12s;}
+.model-opt:hover{background:var(--hover-bg);}
+.model-opt.selected{background:var(--tag-bg);}
+.model-opt-name{font-weight:600;}
+.model-opt-desc{font-size:11px;color:var(--text-dim);}
+.input-box{display:flex;align-items:flex-end;gap:8px;background:var(--input-bg);border:1px solid #d9d9d9;border-radius:16px;padding:8px 8px 8px 12px;transition:border-color .15s,box-shadow .15s;}
+.input-box:focus-within{border-color:#aaa;box-shadow:0 0 0 3px rgba(0,0,0,.06);}
+.attach-btn{flex-shrink:0;background:transparent;border:none;cursor:pointer;color:var(--text-dim);padding:4px;border-radius:8px;transition:background .15s;display:flex;align-items:center;}
+.attach-btn:hover{background:var(--hover-bg);}
+.attach-btn svg{width:18px;height:18px;}
+#msg-input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-family:var(--sans);font-size:14.5px;resize:none;max-height:180px;line-height:1.55;padding:5px 0;}
+#msg-input::placeholder{color:var(--text-dim);}
+#send-btn{flex-shrink:0;background:var(--send-bg);color:#fff;border:none;width:34px;height:34px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s,transform .1s;}
+#send-btn:hover:not(:disabled){background:var(--send-hover);}
+#send-btn:active:not(:disabled){transform:scale(.93);}
+#send-btn:disabled{background:#d0d0d0;cursor:not-allowed;}
+#send-btn svg{width:15px;height:15px;}
+.hint{text-align:center;font-size:11px;color:var(--text-dim);margin-top:8px;}
+#file-input{display:none;}
+
+/* ── ADMIN OVERLAY ── */
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:500;align-items:center;justify-content:center;}
+.overlay.open{display:flex;}
+.modal{background:#fff;border-radius:16px;width:min(900px,96vw);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.2);}
+.modal-header{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--border);}
+.modal-header h2{font-size:16px;font-weight:700;}
+.modal-close{background:none;border:none;cursor:pointer;font-size:20px;color:var(--text-dim);line-height:1;}
+.modal-body{display:flex;flex:1;overflow:hidden;}
+.admin-nav{width:140px;flex-shrink:0;border-right:1px solid var(--border);padding:12px 8px;display:flex;flex-direction:column;gap:4px;}
+.admin-nav-item{padding:9px 12px;border-radius:9px;cursor:pointer;font-size:13px;transition:background .12s;}
+.admin-nav-item:hover{background:var(--hover-bg);}
+.admin-nav-item.active{background:var(--tag-bg);color:var(--tag-text);font-weight:600;}
+.admin-panel{flex:1;padding:20px;overflow-y:auto;}
+.admin-panel h3{font-size:14px;font-weight:700;margin-bottom:12px;}
+.form-row{margin-bottom:14px;}
+.form-row label{display:block;font-size:12px;font-weight:600;color:var(--text-dim);margin-bottom:5px;}
+.form-row textarea,.form-row input[type=text]{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:10px;font-size:13.5px;font-family:var(--sans);outline:none;resize:vertical;background:var(--main-bg);}
+.form-row textarea:focus,.form-row input[type=text]:focus{border-color:#a5b4fc;box-shadow:0 0 0 3px rgba(165,180,252,.2);}
+.btn-primary{padding:8px 18px;background:var(--send-bg);color:#fff;border:none;border-radius:9px;cursor:pointer;font-size:13px;font-family:var(--sans);transition:background .15s;}
+.btn-primary:hover{background:var(--send-hover);}
+.btn-danger{padding:8px 18px;background:var(--danger);color:#fff;border:none;border-radius:9px;cursor:pointer;font-size:13px;font-family:var(--sans);}
+.stat-row{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+.stat-card{flex:1;min-width:120px;background:var(--input-bg);border:1px solid var(--border);border-radius:10px;padding:12px 16px;}
+.stat-card .sv{font-size:22px;font-weight:700;}
+.stat-card .sl{font-size:11px;color:var(--text-dim);margin-top:2px;}
+.session-list{display:flex;flex-direction:column;gap:8px;}
+.session-card{border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.session-card-header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;cursor:pointer;background:var(--input-bg);font-size:13px;font-weight:600;}
+.session-card-header:hover{background:var(--hover-bg);}
+.session-card-body{display:none;padding:12px 14px;font-size:12.5px;border-top:1px solid var(--border);}
+.session-card-body.open{display:block;}
+.msg-log{margin-bottom:8px;padding:8px 10px;border-radius:8px;background:#f8f8f8;border:1px solid var(--border);}
+.msg-log .ml-role{font-size:11px;font-weight:700;color:var(--text-dim);margin-bottom:3px;}
+.msg-log .ml-text{font-size:12.5px;white-space:pre-wrap;word-break:break-word;}
+.token-badge{display:inline-block;padding:2px 8px;background:var(--tag-bg);color:var(--tag-text);border-radius:12px;font-size:11px;margin-top:4px;}
+
+/* LOGIN */
+.login-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:40px;}
+.login-wrap h2{font-size:18px;font-weight:700;}
+.login-wrap input{width:260px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;font-size:14px;font-family:var(--sans);outline:none;}
+.login-wrap input:focus{border-color:#a5b4fc;}
+.login-err{font-size:12.5px;color:var(--danger);}
+
+@media(max-width:620px){.sidebar{display:none;}.msg-wrap{padding:4px 14px;}#composer{padding:8px 14px 14px;}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-top">
+    <div class="brand">Gemini Chat</div>
+    <button class="new-btn" id="new-btn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      แชทใหม่
+    </button>
+  </div>
+  <div class="section-label">โมเดล · ความเร็ว</div>
+  <div class="model-speeds" id="speed-panel"></div>
+  <div class="section-label" id="hist-label" style="display:none">
+    เมื่อเร็วๆ นี้
+  </div>
+  <div class="hist-toolbar">
+    <button class="hist-del-sel" id="hist-del-sel-btn">ลบที่เลือก</button>
+  </div>
+  <div class="history-list" id="hist-list"></div>
+  <div class="sidebar-footer">
+    <span>Gemini API</span>
+    <a class="admin-link" id="admin-link">⚙ Admin</a>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="empty" id="empty">
+    <h2>มีอะไรให้ช่วยไหม?</h2>
+    <p>เลือกโมเดล · พิมพ์ข้อความ · หรือแนบไฟล์</p>
+  </div>
+  <div id="chat"></div>
+  <div id="composer">
+    <div class="composer-inner">
+      <div class="attach-preview" id="attach-preview"></div>
+      <div class="toggles-row">
+        <div class="toggle-chip disabled" id="chip-ground">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          Google Search
+        </div>
+        <div class="toggle-chip disabled" id="chip-think">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/><circle cx="12" cy="12" r="10"/></svg>
+          Think
+        </div>
+        <div class="model-pill-wrap">
+          <div class="model-pill" id="model-pill">
+            <span id="model-pill-label">Gemma 4 31B</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <div class="model-dropdown" id="model-dropdown"></div>
+        </div>
+      </div>
+      <div class="input-box">
+        <button class="attach-btn" id="attach-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21.44 11.05L12.25 20.24a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.5 3.5 0 0 1 4.95 4.95L9.41 17.41a1.5 1.5 0 0 1-2.12-2.12l8.49-8.48"/></svg>
+        </button>
+        <input type="file" id="file-input" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.py,.js,.ts,.html,.css">
+        <textarea id="msg-input" rows="1" placeholder="ส่งข้อความถึง Gemini..."></textarea>
+        <button id="send-btn" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+        </button>
+      </div>
+      <div class="hint" id="hint-bar">gemma-4-31b-it · Gemini API</div>
+    </div>
+  </div>
+</main>
+</div>
+
+<!-- ADMIN OVERLAY -->
+<div class="overlay" id="admin-overlay">
+  <div class="modal" id="admin-modal">
+    <div class="modal-header">
+      <h2 id="modal-title">🔐 Admin Login</h2>
+      <button class="modal-close" id="modal-close">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body">
+      <!-- content injected by JS -->
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+// MODELS
+// ══════════════════════════════════════════════════════════
+const MODELS = [
+  { id:"gemma-4-31b-it",        name:"Gemma 4 31B",          desc:"ฉลาด · Think Mode",          speed:72,  speedLabel:"เร็ว",        color:"#6366f1", grounding:false, thinking:true  },
+  { id:"gemma-4-26b-a4b-it",    name:"Gemma 4 26B",          desc:"เบา · ตอบเร็ว",               speed:85,  speedLabel:"เร็วมาก",    color:"#818cf8", grounding:false, thinking:false },
+  { id:"gemini-2.5-flash-lite", name:"Gemini 2.5 Flash Lite",desc:"เร็วมาก · Google Search",    speed:90,  speedLabel:"เร็วมาก",    color:"#f59e0b", grounding:true,  thinking:false },
+  { id:"gemini-3.1-flash-lite", name:"Gemini 3.1 Flash Lite",desc:"เร็วที่สุด · Google Search", speed:100, speedLabel:"เร็วที่สุด", color:"#10a37f", grounding:true,  thinking:false },
+  { id:"knowledgeai",           name:"KnowledgeAI",          desc:"ฐานความรู้ส่วนตัว · Think?",  speed:80,  speedLabel:"เร็ว",        color:"#8b5cf6", grounding:false, thinking:true  },
+  { id:"kl5",                   name:"KL5",                  desc:"KnowledgeForge · Think?",     speed:82,  speedLabel:"เร็ว",        color:"#06b6d4", grounding:false, thinking:true  },
+];
+
+// ══════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════
+let sessions     = JSON.parse(localStorage.getItem("gchat_s3") || "[]");
+let activeId     = null;
+let modelId      = localStorage.getItem("gchat_m3") || MODELS[0].id;
+let grounding    = false;
+let thinking     = false;
+let pendingFiles = [];
+// Admin
+const ADMIN_USER = "admin";
+const ADMIN_PASS = "sis1234";
+let adminLoggedIn = false;
+
+// ── Persona (persisted) ────────────────────────────────────
+function getPersona()  { return localStorage.getItem("gchat_persona") || ""; }
+function setPersona(v) { localStorage.setItem("gchat_persona", v); }
+
+// ── Session logs ───────────────────────────────────────────
+// Stored in sessions[].log = [{role, text, tokens}]
+function estimateTokens(text) { return Math.round((text || "").length / 4); }
+
+// ══════════════════════════════════════════════════════════
+// DOM REFS
+// ══════════════════════════════════════════════════════════
+const chatEl        = document.getElementById("chat");
+const emptyEl       = document.getElementById("empty");
+const inputEl       = document.getElementById("msg-input");
+const sendBtn       = document.getElementById("send-btn");
+const newBtn        = document.getElementById("new-btn");
+const histList      = document.getElementById("hist-list");
+const histLabel     = document.getElementById("hist-label");
+const speedPanel    = document.getElementById("speed-panel");
+const attachPreview = document.getElementById("attach-preview");
+const fileInputEl   = document.getElementById("file-input");
+const attachBtn     = document.getElementById("attach-btn");
+const modelPill     = document.getElementById("model-pill");
+const modelPillLbl  = document.getElementById("model-pill-label");
+const modelDropdown = document.getElementById("model-dropdown");
+const chipGround    = document.getElementById("chip-ground");
+const chipThink     = document.getElementById("chip-think");
+const hintBar       = document.getElementById("hint-bar");
+const adminLink     = document.getElementById("admin-link");
+const adminOverlay  = document.getElementById("admin-overlay");
+const modalBody     = document.getElementById("modal-body");
+const modalTitle    = document.getElementById("modal-title");
+const modalClose    = document.getElementById("modal-close");
+const histDelBtn    = document.getElementById("hist-del-sel-btn");
+
+// ══════════════════════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════════════════════
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function currentModel() { return MODELS.find(m => m.id === modelId) || MODELS[0]; }
+function saveSession()  { localStorage.setItem("gchat_s3", JSON.stringify(sessions)); }
+function getSession(id) { return sessions.find(s => s.id === id); }
+function showChat()  { emptyEl.style.display="none"; chatEl.style.display="flex"; chatEl.style.flexDirection="column"; }
+function showEmpty() { emptyEl.style.display="";    chatEl.style.display="none"; }
+function botAvatarHTML() {
+  return `<div class="avatar"><svg viewBox="0 0 41 41"><path d="M37.532 16.87a9.963 9.963 0 0 0-.856-8.184 10.078 10.078 0 0 0-10.855-4.835 9.964 9.964 0 0 0-6.284-3.415 10.079 10.079 0 0 0-10.461 4.087 9.963 9.963 0 0 0-3.453 6.979 10.078 10.078 0 0 0-3.35 9.166 9.964 9.964 0 0 0 3.631 8.295 10.078 10.078 0 0 0 11.063 1.472A9.963 9.963 0 0 0 23.2 33.1a10.078 10.078 0 0 0 10.986-3.865 9.963 9.963 0 0 0 3.455-7.041 10.079 10.079 0 0 0-.109-5.324zM20.5 31.43a7.48 7.48 0 0 1-4.805-1.744l.237-.135 7.983-4.613a1.33 1.33 0 0 0 .67-1.156v-11.27l3.373 1.949a.12.12 0 0 1 .066.092v9.334a7.504 7.504 0 0 1-7.524 7.543z"/></svg></div>`;
+}
+function renderMarkdown(text) {
+  return esc(text)
+    .replace(/\*\*(.*?)\*\*/g,"<strong>$1</strong>")
+    .replace(/\*(.*?)\*/g,"<em>$1</em>")
+    .replace(/`([^`]+)`/g,`<code style="background:var(--input-bg);padding:1px 5px;border-radius:4px;font-size:13px">$1</code>`)
+    .replace(/\n{2,}/g,"</p><p>")
+    .replace(/\n/g,"<br>");
+}
+
+// ══════════════════════════════════════════════════════════
+// SPEED PANEL & DROPDOWN
+// ══════════════════════════════════════════════════════════
+function renderSpeedPanel() {
+  speedPanel.innerHTML = MODELS.map(m=>`
+    <div class="speed-row${m.id===modelId?" current":""}" data-mid="${m.id}">
+      <span class="speed-name">${m.name}</span>
+      <span class="speed-bar-wrap">
+        <span class="speed-bar"><span class="speed-fill" style="width:${m.speed}%;background:${m.color}"></span></span>
+        <span class="speed-label">${m.speedLabel}</span>
+      </span>
+    </div>`).join("");
+  speedPanel.querySelectorAll(".speed-row").forEach(el=>el.addEventListener("click",()=>setModel(el.dataset.mid)));
+}
+function renderDropdown() {
+  modelDropdown.innerHTML = MODELS.map(m=>`
+    <div class="model-opt${m.id===modelId?" selected":""}" data-mid="${m.id}">
+      <span class="model-opt-name">${m.name}</span>
+      <span class="model-opt-desc">${m.desc}</span>
+    </div>`).join("");
+  modelDropdown.querySelectorAll(".model-opt").forEach(el=>
+    el.addEventListener("click",()=>{setModel(el.dataset.mid);modelDropdown.classList.remove("open");}));
+}
+function setModel(id) {
+  modelId=id; localStorage.setItem("gchat_m3",id);
+  const m=currentModel();
+  modelPillLbl.textContent=m.name;
+  hintBar.textContent=`${m.name} · Gemini API`;
+  chipGround.classList.toggle("disabled",!m.grounding);
+  if(!m.grounding){grounding=false;chipGround.classList.remove("on");}
+  chipThink.classList.toggle("disabled",!m.thinking);
+  if(!m.thinking){thinking=false;chipThink.classList.remove("on");}
+  renderDropdown(); renderSpeedPanel();
+}
+modelPill.addEventListener("click",e=>{e.stopPropagation();modelDropdown.classList.toggle("open");});
+document.addEventListener("click",()=>modelDropdown.classList.remove("open"));
+chipGround.addEventListener("click",()=>{if(chipGround.classList.contains("disabled"))return;grounding=!grounding;chipGround.classList.toggle("on",grounding);});
+chipThink.addEventListener("click",()=>{if(chipThink.classList.contains("disabled"))return;thinking=!thinking;chipThink.classList.toggle("on",thinking);});
+
+// ══════════════════════════════════════════════════════════
+// HISTORY SIDEBAR (with checkbox delete)
+// ══════════════════════════════════════════════════════════
+function renderHistory() {
+  histList.innerHTML="";
+  if(!sessions.length){histLabel.style.display="none";histDelBtn.classList.remove("show");return;}
+  histLabel.style.display="";
+  const hasCheck = [...sessions].some(s=>s._checked);
+  histDelBtn.classList.toggle("show", hasCheck);
+
+  [...sessions].reverse().forEach(s=>{
+    const el=document.createElement("div");
+    el.className="history-item"+(s.id===activeId?" active":"");
+
+    const cb=document.createElement("input");
+    cb.type="checkbox"; cb.checked=!!s._checked;
+    cb.addEventListener("change",ev=>{
+      ev.stopPropagation();
+      const sess=getSession(s.id);
+      if(sess) sess._checked=cb.checked;
+      saveSession();
+      const any=sessions.some(x=>x._checked);
+      histDelBtn.classList.toggle("show",any);
+    });
+
+    const titleEl=document.createElement("span");
+    titleEl.className="hi-title";
+    titleEl.textContent=s.title;
+    titleEl.addEventListener("click",()=>loadSession(s.id));
+
+    el.appendChild(cb);
+    el.appendChild(titleEl);
+    histList.appendChild(el);
+  });
+}
+histDelBtn.addEventListener("click",()=>{
+  sessions=sessions.filter(s=>!s._checked);
+  saveSession();
+  if(!getSession(activeId)){activeId=null;chatEl.innerHTML="";showEmpty();}
+  renderHistory();
+});
+
+function deleteSession(id) {
+  sessions=sessions.filter(s=>s.id!==id);
+  saveSession();
+  if(activeId===id){activeId=null;chatEl.innerHTML="";showEmpty();}
+  renderHistory();
+}
+function loadSession(id) {
+  activeId=id;
+  const s=getSession(id);
+  chatEl.innerHTML="";
+  showChat();
+  (s.messages||[]).forEach(m=>renderStoredMessage(m));
+  chatEl.scrollTop=chatEl.scrollHeight;
+  renderHistory();
+}
+function createSession(title) {
+  const id=Date.now().toString();
+  const s={id,title:title.length>42?title.slice(0,42)+"…":title,messages:[],history:[],log:[]};
+  sessions.push(s);
+  activeId=id;
+  saveSession();
+  renderHistory();
+  return s;
+}
+
+// ══════════════════════════════════════════════════════════
+// RENDER MESSAGES
+// ══════════════════════════════════════════════════════════
+function renderStoredMessage(m) {
+  if(m.role==="user")  addUserBubble(m.text,m.attachNames||[]);
+  if(m.role==="bot")   addBotBubble(m.text,m.elapsed_ms,m.model,m.citations||[],false);
+  if(m.role==="error") addErrorRow(m.text);
+}
+function addUserBubble(text,attachNames=[]) {
+  const wrap=document.createElement("div"); wrap.className="msg-wrap";
+  const att=attachNames.length?`<div style="font-size:11.5px;color:var(--text-dim);margin-bottom:4px;">${attachNames.map(n=>`📎 ${esc(n)}`).join("  ")}</div>`:"";
+  wrap.innerHTML=`<div class="row-user"><div class="bubble">${att}${esc(text)}</div></div>`;
+  chatEl.appendChild(wrap); chatEl.scrollTop=chatEl.scrollHeight;
+}
+function buildCitationsHTML(citations) {
+  if(!citations||!citations.length) return "";
+  return `<div class="citations-bar">${citations.map(c=>{
+    let d=c.title||c.url||"แหล่งอ้างอิง";
+    try{d=new URL(c.url).hostname.replace(/^www\./,"");}catch{}
+    return `<a class="cite-chip" href="${esc(c.url)}" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      ${esc(d)}</a>`;
+  }).join("")}</div>`;
+}
+function addBotBubble(text,elapsed_ms,model,citations=[],streaming=false) {
+  const wrap=document.createElement("div"); wrap.className="msg-wrap";
+  const mName=MODELS.find(m=>m.id===model)?.name||model||"";
+  const speedStr=elapsed_ms?`${(elapsed_ms/1000).toFixed(2)}s`:"";
+  wrap.innerHTML=`<div class="row-bot">${botAvatarHTML()}
+    <div class="bot-body">
+      <div class="bubble">${renderMarkdown(text)}${streaming?'<span class="cursor"></span>':""}</div>
+      ${buildCitationsHTML(citations)}
+      <div class="speed-tag">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span class="speed-val">${speedStr?speedStr+" · "+mName:mName}</span>
+      </div>
+    </div></div>`;
+  chatEl.appendChild(wrap); chatEl.scrollTop=chatEl.scrollHeight;
+  return {wrap,bubbleEl:wrap.querySelector(".bubble"),speedVal:wrap.querySelector(".speed-val")};
+}
+function addErrorRow(text) {
+  const wrap=document.createElement("div"); wrap.className="msg-wrap";
+  wrap.innerHTML=`<div class="row-error">${botAvatarHTML()}<div class="bubble">⚠️ ${esc(text)}</div></div>`;
+  chatEl.appendChild(wrap); chatEl.scrollTop=chatEl.scrollHeight;
+}
+function addTyping() {
+  const wrap=document.createElement("div"); wrap.className="msg-wrap"; wrap.id="typing-row";
+  wrap.innerHTML=`<div class="row-bot">${botAvatarHTML()}<div class="bot-body"><div class="bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div></div></div>`;
+  chatEl.appendChild(wrap); chatEl.scrollTop=chatEl.scrollHeight;
+}
+function removeTyping(){document.getElementById("typing-row")?.remove();}
+
+// ══════════════════════════════════════════════════════════
+// FILE ATTACH
+// ══════════════════════════════════════════════════════════
+attachBtn.addEventListener("click",()=>fileInputEl.click());
+fileInputEl.addEventListener("change",async()=>{
+  for(const f of fileInputEl.files){
+    const b64=await toBase64(f);
+    pendingFiles.push({name:f.name,mimeType:f.type||"application/octet-stream",base64:b64,isImage:f.type.startsWith("image/")});
+  }
+  fileInputEl.value=""; renderAttachPreview(); updateSendBtn();
+});
+function toBase64(f){return new Promise((r,e)=>{const rd=new FileReader();rd.onload=()=>r(rd.result.split(",")[1]);rd.onerror=e;rd.readAsDataURL(f);});}
+function renderAttachPreview() {
+  attachPreview.innerHTML="";
+  pendingFiles.forEach((f,i)=>{
+    const el=document.createElement("div");
+    if(f.isImage){el.className="attach-thumb";el.innerHTML=`<img src="data:${f.mimeType};base64,${f.base64}"><button class="rm" data-i="${i}">✕</button>`;}
+    else{el.className="attach-file";el.innerHTML=`📄 ${esc(f.name)}<button class="rm" data-i="${i}" style="margin-left:6px;background:none;border:none;cursor:pointer;color:var(--text-dim)">✕</button>`;}
+    attachPreview.appendChild(el);
+  });
+  attachPreview.querySelectorAll(".rm").forEach(btn=>btn.addEventListener("click",()=>{pendingFiles.splice(+btn.dataset.i,1);renderAttachPreview();updateSendBtn();}));
+}
+
+// ══════════════════════════════════════════════════════════
+// INPUT
+// ══════════════════════════════════════════════════════════
+function updateSendBtn(){sendBtn.disabled=inputEl.value.trim()===""&&pendingFiles.length===0;}
+inputEl.addEventListener("input",()=>{inputEl.style.height="auto";inputEl.style.height=Math.min(inputEl.scrollHeight,180)+"px";updateSendBtn();});
+inputEl.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();if(!sendBtn.disabled)sendMessage();}});
+sendBtn.addEventListener("click",sendMessage);
+newBtn.addEventListener("click",()=>{activeId=null;chatEl.innerHTML="";showEmpty();pendingFiles=[];renderAttachPreview();renderHistory();inputEl.focus();});
+
+// ══════════════════════════════════════════════════════════
+// SEND
+// ══════════════════════════════════════════════════════════
+async function sendMessage() {
+  const text=inputEl.value.trim();
+  if(!text&&pendingFiles.length===0) return;
+  showChat();
+  if(!activeId) createSession(text||pendingFiles[0]?.name||"แชท");
+  const session=getSession(activeId);
+
+  const parts=[];
+  if(text) parts.push({text});
+  for(const f of pendingFiles) parts.push({inline_data:{mime_type:f.mimeType,data:f.base64}});
+
+  const attachNames=pendingFiles.map(f=>f.name);
+  addUserBubble(text,attachNames);
+  session.history.push({role:"user",parts});
+  session.messages.push({role:"user",text,attachNames});
+  const inTok=estimateTokens(text);
+  session.log=session.log||[];
+  session.log.push({role:"user",text,tokens:inTok,ts:Date.now()});
+  saveSession();
+
+  inputEl.value=""; inputEl.style.height="auto";
+  pendingFiles=[]; renderAttachPreview(); sendBtn.disabled=true;
+  addTyping();
+
+  const useGrounding=grounding&&currentModel().grounding;
+  const isKnowledge=modelId==="knowledgeai" || modelId==="kl5";
+
+  if(useGrounding||isKnowledge){
+    try{
+      const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({history:session.history,model:modelId,grounding:useGrounding,thinking})});
+      const data=await res.json(); removeTyping();
+      if(!res.ok){addErrorRow(data.error||`HTTP ${res.status}`);session.history.pop();session.messages.pop();saveSession();return;}
+      addBotBubble(data.reply,data.elapsed_ms,data.model,data.citations||[],false);
+      session.history.push({role:"model",parts:[{text:data.reply}]});
+      session.messages.push({role:"bot",text:data.reply,elapsed_ms:data.elapsed_ms,model:data.model,citations:data.citations||[]});
+      session.log.push({role:"bot",text:data.reply,tokens:estimateTokens(data.reply),elapsed_ms:data.elapsed_ms,ts:Date.now()});
+      saveSession(); renderHistory();
+    }catch(err){removeTyping();addErrorRow("เชื่อมต่อไม่สำเร็จ: "+err.message);session.history.pop();session.messages.pop();saveSession();}
+    finally{sendBtn.disabled=false;inputEl.focus();}
+    return;
+  }
+
+  // streaming
+  let fullText="",elapsedMs=0;
+  removeTyping();
+  const {bubbleEl,speedVal}=addBotBubble("",null,modelId,[],true);
+  try{
+    const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({history:session.history,model:modelId,grounding:false,thinking})});
+    if(!res.ok){const d=await res.json().catch(()=>({}));bubbleEl.innerHTML=`⚠️ ${esc(d.error||"HTTP "+res.status)}`;session.history.pop();session.messages.pop();saveSession();return;}
+    const reader=res.body.getReader();const decoder=new TextDecoder();let buf="";
+    while(true){
+      const{done,value}=await reader.read();if(done)break;
+      buf+=decoder.decode(value,{stream:true});
+      const lines=buf.split("\n");buf=lines.pop();
+      for(const line of lines){
+        const t=line.replace(/^data: /,"").trim();if(!t)continue;
+        try{
+          const chunk=JSON.parse(t);
+          if(chunk.error){bubbleEl.innerHTML=`⚠️ ${esc(chunk.error)}`;return;}
+          if(chunk.delta){fullText+=chunk.delta;elapsedMs=chunk.elapsed_ms||elapsedMs;bubbleEl.innerHTML=renderMarkdown(fullText)+'<span class="cursor"></span>';chatEl.scrollTop=chatEl.scrollHeight;}
+          if(chunk.done){elapsedMs=chunk.elapsed_ms||elapsedMs;bubbleEl.innerHTML=renderMarkdown(fullText);speedVal.textContent=`${(elapsedMs/1000).toFixed(2)}s · ${currentModel().name}`;}
+        }catch{}
+      }
+    }
+    session.history.push({role:"model",parts:[{text:fullText}]});
+    session.messages.push({role:"bot",text:fullText,elapsed_ms:elapsedMs,model:modelId,citations:[]});
+    session.log.push({role:"bot",text:fullText,tokens:estimateTokens(fullText),elapsed_ms:elapsedMs,ts:Date.now()});
+    saveSession(); renderHistory();
+  }catch(err){bubbleEl.innerHTML=`⚠️ ${esc("เชื่อมต่อไม่สำเร็จ: "+err.message)}`;session.history.pop();session.messages.pop();saveSession();}
+  finally{sendBtn.disabled=false;inputEl.focus();}
+}
+
+// ══════════════════════════════════════════════════════════
+// ADMIN DASHBOARD
+// ══════════════════════════════════════════════════════════
+let adminTab="overview";
+
+adminLink.addEventListener("click",()=>openAdmin());
+modalClose.addEventListener("click",()=>{adminOverlay.classList.remove("open");});
+adminOverlay.addEventListener("click",e=>{if(e.target===adminOverlay)adminOverlay.classList.remove("open");});
+
+function openAdmin(){
+  adminOverlay.classList.add("open");
+  if(adminLoggedIn) renderAdminDash();
+  else              renderAdminLogin();
+}
+
+function renderAdminLogin(){
+  modalTitle.textContent="🔐 Admin Login";
+  modalBody.innerHTML=`<div class="login-wrap">
+    <h2>เข้าระบบ Admin</h2>
+    <input type="text" id="al-user" placeholder="ชื่อผู้ใช้" autocomplete="off">
+    <input type="password" id="al-pass" placeholder="รหัสผ่าน">
+    <span class="login-err" id="al-err"></span>
+    <button class="btn-primary" id="al-submit">เข้าสู่ระบบ</button>
+  </div>`;
+  document.getElementById("al-submit").addEventListener("click",()=>{
+    const u=document.getElementById("al-user").value.trim();
+    const p=document.getElementById("al-pass").value;
+    if(u===ADMIN_USER&&p===ADMIN_PASS){adminLoggedIn=true;renderAdminDash();}
+    else{document.getElementById("al-err").textContent="ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง";}
+  });
+  document.getElementById("al-pass").addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("al-submit").click();});
+}
+
+function renderAdminDash(){
+  modalTitle.textContent="⚙ Admin Dashboard";
+  const tabs=[
+    {id:"overview", label:"📊 ภาพรวม"},
+    {id:"models",   label:"🔌 จัดการโมเดล"},
+    {id:"persona",  label:"🧠 Persona"},
+    {id:"memory",   label:"💾 หน่วยความจำ"},
+    {id:"sessions", label:"📋 Session Logs"},
+  ];
+  modalBody.innerHTML=`
+    <nav class="admin-nav" id="admin-nav">
+      ${tabs.map(t=>`<div class="admin-nav-item${t.id===adminTab?" active":""}" data-tab="${t.id}">${t.label}</div>`).join("")}
+      <div style="flex:1"></div>
+      <div class="admin-nav-item" id="admin-logout" style="color:var(--danger)">🚪 ออก</div>
+    </nav>
+    <div class="admin-panel" id="admin-panel"></div>`;
+  document.querySelectorAll(".admin-nav-item[data-tab]").forEach(el=>
+    el.addEventListener("click",()=>{adminTab=el.dataset.tab;renderAdminDash();}));
+  document.getElementById("admin-logout").addEventListener("click",()=>{adminLoggedIn=false;renderAdminLogin();});
+  renderAdminTab();
+}
+
+function renderAdminTab(){
+  const panel=document.getElementById("admin-panel");
+  if(adminTab==="overview") renderTabOverview(panel);
+  else if(adminTab==="models")   renderTabModels(panel);
+  else if(adminTab==="persona")  renderTabPersona(panel);
+  else if(adminTab==="memory")   renderTabMemory(panel);
+  else if(adminTab==="sessions") renderTabSessions(panel);
+}
+
+function renderTabOverview(panel){
+  const totalSess=sessions.length;
+  const totalMsg=sessions.reduce((a,s)=>(s.messages||[]).length+a,0);
+  const totalTok=sessions.reduce((a,s)=>(s.log||[]).reduce((b,l)=>b+(l.tokens||0),0)+a,0);
+  const avgResp=()=>{
+    const times=sessions.flatMap(s=>(s.log||[]).filter(l=>l.role==="bot"&&l.elapsed_ms).map(l=>l.elapsed_ms));
+    if(!times.length) return "–";
+    return ((times.reduce((a,b)=>a+b,0)/times.length)/1000).toFixed(2)+"s";
+  };
+  panel.innerHTML=`<h3>ภาพรวม</h3>
+    <div class="stat-row">
+      <div class="stat-card"><div class="sv">${totalSess}</div><div class="sl">แชททั้งหมด</div></div>
+      <div class="stat-card"><div class="sv">${totalMsg}</div><div class="sl">ข้อความทั้งหมด</div></div>
+      <div class="stat-card"><div class="sv">${totalTok.toLocaleString()}</div><div class="sl">Token (ประมาณ)</div></div>
+      <div class="stat-card"><div class="sv">${avgResp()}</div><div class="sl">เวลาตอบเฉลี่ย</div></div>
+    </div>
+    <h3 style="margin-top:8px">โมเดลที่ใช้ปัจจุบัน</h3>
+    <p style="font-size:13.5px;margin-top:6px;font-weight:600">${currentModel().name}</p>
+    <p style="font-size:12px;color:var(--text-dim);margin-top:4px">${currentModel().desc}</p>
+    <h3 style="margin-top:16px">Server Status</h3>
+    <div id="server-status" style="font-size:12.5px;color:var(--text-dim);margin-top:6px">กำลังโหลด...</div>`;
+
+  // fetch /api/status
+  fetch("/api/status").then(r=>r.json()).then(d=>{
+    const el=document.getElementById("server-status");
+    if(!el) return;
+    const personaBadge=d.persona_active
+      ?`<span style="background:#d1fae5;color:#065f46;padding:2px 8px;border-radius:10px;font-size:11px">✅ Persona Active</span>`
+      :`<span style="background:#f3f4f6;color:var(--text-dim);padding:2px 8px;border-radius:10px;font-size:11px">— ไม่มี Persona</span>`;
+    const customBadge=d.custom_models?.length
+      ?`<span style="background:#ede9fe;color:#5b21b6;padding:2px 8px;border-radius:10px;font-size:11px">🔌 Custom Models: ${d.custom_models.length}</span>`
+      :`<span style="background:#f3f4f6;color:var(--text-dim);padding:2px 8px;border-radius:10px;font-size:11px">— ไม่มี Custom Model</span>`;
+    el.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">${personaBadge}${customBadge}</div>`;
+  }).catch(()=>{
+    const el=document.getElementById("server-status");
+    if(el) el.textContent="ไม่สามารถเชื่อมต่อ server ได้";
+  });
+}
+
+function renderTabPersona(panel){
+  panel.innerHTML=`<h3>ตั้งค่า Persona / System Prompt</h3>
+    <div style="background:#fef9ec;border:1px solid #f5c842;border-radius:10px;padding:12px 14px;font-size:12.5px;margin-bottom:14px;">
+      ⚠️ <strong>Persona เก็บบน Server</strong><br>
+      ตั้งค่าผ่าน Environment Variable <code style="background:#f4f4f4;padding:1px 5px;border-radius:4px">PERSONA</code> ใน Vercel Dashboard<br>
+      <span style="color:var(--text-dim)">Settings → Environment Variables → เพิ่ม PERSONA = "ข้อความ persona ของคุณ"</span>
+    </div>
+    <p style="font-size:13px;margin-bottom:10px">Persona จะถูก inject โดย backend ทุก request — ไม่ถูกส่งจาก browser เลย</p>
+    <h3 style="margin-top:16px">Persona สำรอง (localStorage)</h3>
+    <p style="font-size:12px;color:var(--text-dim);margin-bottom:10px">ถ้าไม่ได้ตั้ง PERSONA บน Vercel สามารถใช้ตัวนี้แทนได้ (frontend จะไม่ส่งไปอีกต่อไปแล้ว — สำหรับอ้างอิงเท่านั้น)</p>
+    <div class="form-row">
+      <label>Persona ที่บันทึกไว้ใน localStorage</label>
+      <textarea id="persona-ta" rows="6" placeholder="ยังไม่มี persona...">${esc(getPersona())}</textarea>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn-primary" id="persona-save">บันทึก localStorage</button>
+      <button class="btn-danger" id="persona-clear">ล้าง</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-dim);margin-top:10px" id="persona-msg"></p>`;
+  document.getElementById("persona-save").addEventListener("click",()=>{
+    setPersona(document.getElementById("persona-ta").value);
+    document.getElementById("persona-msg").textContent="✅ บันทึกแล้ว";
+    setTimeout(()=>document.getElementById("persona-msg").textContent="",2000);
+  });
+  document.getElementById("persona-clear").addEventListener("click",()=>{
+    setPersona(""); document.getElementById("persona-ta").value="";
+    document.getElementById("persona-msg").textContent="🗑 ล้างแล้ว";
+    setTimeout(()=>document.getElementById("persona-msg").textContent="",2000);
+  });
+}
+
+function renderTabMemory(panel){
+  const lsKeys=["gchat_s3","gchat_m3","gchat_persona"];
+  const lsSize=lsKeys.reduce((a,k)=>a+(localStorage.getItem(k)||"").length,0);
+  panel.innerHTML=`<h3>จัดการหน่วยความจำ</h3>
+    <div class="stat-row">
+      <div class="stat-card"><div class="sv">${sessions.length}</div><div class="sl">Session ใน localStorage</div></div>
+      <div class="stat-card"><div class="sv">${(lsSize/1024).toFixed(1)} KB</div><div class="sl">ขนาดข้อมูล</div></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn-danger" id="mem-clear-all">🗑 ล้างประวัติแชททั้งหมด</button>
+      <button class="btn-primary" id="mem-clear-persona">ล้าง Persona</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-dim);margin-top:10px" id="mem-msg"></p>
+    <h3 style="margin-top:20px">รายการ Session</h3>
+    <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+      ${sessions.length?[...sessions].reverse().map(s=>`
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;">
+          <span>${esc(s.title)}</span>
+          <span style="font-size:11px;color:var(--text-dim)">${(s.messages||[]).length} ข้อความ · ${((s.log||[]).reduce((a,l)=>a+(l.tokens||0),0)).toLocaleString()} token</span>
+        </div>`).join(""):"<p style='font-size:13px;color:var(--text-dim)'>ยังไม่มีประวัติ</p>"}
+    </div>`;
+  document.getElementById("mem-clear-all").addEventListener("click",()=>{
+    if(!confirm("ลบประวัติแชททั้งหมด?")) return;
+    sessions=[]; saveSession(); activeId=null; chatEl.innerHTML=""; showEmpty(); renderHistory();
+    document.getElementById("mem-msg").textContent="✅ ล้างแล้ว";
+    renderTabMemory(panel);
+  });
+  document.getElementById("mem-clear-persona").addEventListener("click",()=>{
+    setPersona("");
+    document.getElementById("mem-msg").textContent="✅ ล้าง Persona แล้ว";
+    setTimeout(()=>{ try{document.getElementById("mem-msg").textContent="";}catch{} },2000);
+  });
+}
+
+function renderTabModels(panel){
+  panel.innerHTML=`<h3>จัดการโมเดล Custom</h3>
+    <p style="font-size:12.5px;color:var(--text-dim);margin-bottom:14px">
+      โมเดล custom เก็บใน Vercel Environment Variable <code style="background:#f4f4f4;padding:1px 6px;border-radius:4px">CUSTOM_MODELS</code><br>
+      API Key เก็บแยกเป็น env var ของแต่ละโมเดล — ไม่มีทางรั่วออก browser
+    </p>
+
+    <h3 style="margin-bottom:10px">โมเดลที่ Active บน Server</h3>
+    <div id="cm-server-list" style="margin-bottom:20px;font-size:13px;color:var(--text-dim)">กำลังโหลด...</div>
+
+    <h3 style="margin-bottom:10px">เพิ่มโมเดลใหม่</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+      <div class="form-row" style="margin:0">
+        <label>ID (ไม่มีช่องว่าง)</label>
+        <input type="text" id="cm-id" placeholder="my-model">
+      </div>
+      <div class="form-row" style="margin:0">
+        <label>ชื่อแสดง</label>
+        <input type="text" id="cm-name" placeholder="My Model">
+      </div>
+      <div class="form-row" style="margin:0">
+        <label>Endpoint URL</label>
+        <input type="text" id="cm-endpoint" placeholder="https://api.example.com/v1/chat/completions">
+      </div>
+      <div class="form-row" style="margin:0">
+        <label>ชื่อ Model (ส่งใน payload)</label>
+        <input type="text" id="cm-model" placeholder="gpt-4o">
+      </div>
+      <div class="form-row" style="margin:0">
+        <label>ชื่อ Env Var ของ API Key</label>
+        <input type="text" id="cm-apikey-env" placeholder="MY_MODEL_API_KEY">
+      </div>
+      <div class="form-row" style="margin:0">
+        <label>Type</label>
+        <select id="cm-type" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:10px;font-size:13.5px;font-family:var(--sans);background:var(--main-bg)">
+          <option value="openai">openai (OpenAI-compatible)</option>
+          <option value="gemini">gemini (Gemini API)</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <label>Extra Fields (JSON object, optional) เช่น {"collection_id":"demo"}</label>
+      <input type="text" id="cm-extra" placeholder='{}'>
+    </div>
+
+    <button class="btn-primary" id="cm-gen-btn" style="margin-bottom:16px">📋 สร้าง JSON Config</button>
+
+    <div id="cm-output" style="display:none">
+      <h3 style="margin-bottom:8px">วิธีเพิ่มโมเดลนี้</h3>
+      <div style="background:#f8f8f8;border:1px solid var(--border);border-radius:10px;padding:14px;font-size:12.5px;line-height:1.8">
+        <strong>ขั้นที่ 1</strong> — ไป Vercel Dashboard → pychat → Settings → Environment Variables<br>
+        <strong>ขั้นที่ 2</strong> — เพิ่ม (หรืออัปเดต) <code style="background:#eee;padding:1px 5px;border-radius:4px">CUSTOM_MODELS</code> ด้วย JSON ด้านล่าง<br>
+        <strong>ขั้นที่ 3</strong> — เพิ่ม env var <code id="cm-key-name" style="background:#eee;padding:1px 5px;border-radius:4px"></code> = API Key จริง<br>
+        <strong>ขั้นที่ 4</strong> — กด Redeploy โมเดลจะปรากฏในแอปทันที
+      </div>
+      <div style="margin-top:10px">
+        <label style="font-size:11px;font-weight:600;color:var(--text-dim);display:block;margin-bottom:5px">CUSTOM_MODELS value (copy ทั้งหมดไปใส่ใน Vercel)</label>
+        <textarea id="cm-json-out" rows="8" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:10px;font-size:12px;font-family:monospace;background:#f8f8f8;resize:vertical" readonly></textarea>
+        <button class="btn-primary" id="cm-copy-btn" style="margin-top:8px">📋 Copy JSON</button>
+        <span id="cm-copy-ok" style="font-size:12px;color:#065f46;margin-left:10px;display:none">✅ Copied!</span>
+      </div>
+    </div>`;
+
+  // Load active custom models from server
+  fetch("/api/status").then(r=>r.json()).then(d=>{
+    const el=document.getElementById("cm-server-list");
+    if(!el) return;
+    if(!d.custom_models?.length){
+      el.textContent="ยังไม่มีโมเดล custom บน server";
+    } else {
+      el.innerHTML=d.custom_models.map(m=>`
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--input-bg)">
+          <span style="font-weight:600;font-size:13px">${esc(m.name||m.id)}</span>
+          <span style="font-size:11px;background:#ede9fe;color:#5b21b6;padding:2px 7px;border-radius:10px">${esc(m.type||"openai")}</span>
+          <code style="font-size:11px;color:var(--text-dim)">${esc(m.id)}</code>
+        </div>`).join("");
+    }
+  }).catch(()=>{
+    const el=document.getElementById("cm-server-list");
+    if(el) el.textContent="ไม่สามารถเชื่อมต่อ server";
+  });
+
+  // Generate JSON config
+  document.getElementById("cm-gen-btn").addEventListener("click",()=>{
+    const id       = document.getElementById("cm-id").value.trim();
+    const name     = document.getElementById("cm-name").value.trim() || id;
+    const endpoint = document.getElementById("cm-endpoint").value.trim();
+    const model    = document.getElementById("cm-model").value.trim();
+    const keyEnv   = document.getElementById("cm-apikey-env").value.trim();
+    const type     = document.getElementById("cm-type").value;
+    const extraRaw = document.getElementById("cm-extra").value.trim() || "{}";
+
+    if(!id || !endpoint){
+      alert("กรุณาใส่ ID และ Endpoint URL");
+      return;
+    }
+
+    let extra = {};
+    try { extra = JSON.parse(extraRaw); } catch { alert("Extra Fields ไม่ใช่ JSON ที่ถูกต้อง"); return; }
+
+    const newModel = {id, name, endpoint, type};
+    if(model)  newModel.model    = model;
+    if(keyEnv) newModel.apiKeyEnv = keyEnv;
+    if(Object.keys(extra).length) newModel.extra = extra;
+
+    // Show how to merge with existing (show as array with this entry)
+    const jsonStr = JSON.stringify([newModel], null, 2);
+    document.getElementById("cm-json-out").value = jsonStr;
+    document.getElementById("cm-key-name").textContent = keyEnv || "(ไม่มี API Key)";
+    document.getElementById("cm-output").style.display = "block";
+  });
+
+  document.getElementById("cm-copy-btn").addEventListener("click",()=>{
+    const ta = document.getElementById("cm-json-out");
+    navigator.clipboard.writeText(ta.value).then(()=>{
+      const ok=document.getElementById("cm-copy-ok");
+      ok.style.display="inline";
+      setTimeout(()=>ok.style.display="none",2000);
+    });
+  });
+}
+
+function renderTabSessions(panel){
+  panel.innerHTML=`<h3>Session Logs</h3>
+    <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px">ดู input/output และ token แต่ละ session</p>
+    <div class="session-list">
+      ${sessions.length?[...sessions].reverse().map(s=>{
+        const totalTok=(s.log||[]).reduce((a,l)=>a+(l.tokens||0),0);
+        const msgs=s.log||[];
+        return `<div class="session-card">
+          <div class="session-card-header" onclick="this.nextElementSibling.classList.toggle('open')">
+            <span>${esc(s.title)}</span>
+            <span style="font-size:11px;color:var(--text-dim);font-weight:400">${msgs.length} msgs · ~${totalTok.toLocaleString()} tokens</span>
+          </div>
+          <div class="session-card-body">
+            ${msgs.map(m=>`<div class="msg-log">
+              <div class="ml-role">${m.role==="user"?"👤 User":"🤖 Bot"}${m.elapsed_ms?` · ${(m.elapsed_ms/1000).toFixed(2)}s`:""}</div>
+              <div class="ml-text">${esc((m.text||"").slice(0,400))}${(m.text||"").length>400?"…":""}</div>
+              <span class="token-badge">~${m.tokens||0} tokens</span>
+            </div>`).join("")}
+          </div>
+        </div>`;
+      }).join(""):"<p style='font-size:13px;color:var(--text-dim)'>ยังไม่มีประวัติ</p>"}
+    </div>`;
+}
+
+function renderTabSessions(panel){
+  panel.innerHTML=`<h3>Session Logs</h3>
+    <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px">ดู input/output และ token แต่ละ session</p>
+    <div class="session-list">
+      ${sessions.length?[...sessions].reverse().map(s=>{
+        const totalTok=(s.log||[]).reduce((a,l)=>a+(l.tokens||0),0);
+        const msgs=s.log||[];
+        return `<div class="session-card">
+          <div class="session-card-header" onclick="this.nextElementSibling.classList.toggle('open')">
+            <span>${esc(s.title)}</span>
+            <span style="font-size:11px;color:var(--text-dim);font-weight:400">${msgs.length} msgs · ~${totalTok.toLocaleString()} tokens</span>
+          </div>
+          <div class="session-card-body">
+            ${msgs.map(m=>`<div class="msg-log">
+              <div class="ml-role">${m.role==="user"?"👤 User":"🤖 Bot"}${m.elapsed_ms?` · ${(m.elapsed_ms/1000).toFixed(2)}s`:""}</div>
+              <div class="ml-text">${esc((m.text||"").slice(0,400))}${(m.text||"").length>400?"…":""}</div>
+              <span class="token-badge">~${m.tokens||0} tokens</span>
+            </div>`).join("")}
+          </div>
+        </div>`;
+      }).join(""):"<p style='font-size:13px;color:var(--text-dim)'>ยังไม่มีประวัติ</p>"}
+    </div>`;
+}
+
+// ══════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════
+setModel(modelId);
+renderHistory();
+inputEl.focus();
+
+// Load custom models from server and append to MODELS list
+fetch("/api/status").then(r=>r.json()).then(d=>{
+  if(!d.custom_models?.length) return;
+  d.custom_models.forEach(cm=>{
+    if(MODELS.find(m=>m.id===cm.id)) return; // skip if already exists
+    MODELS.push({
+      id: cm.id,
+      name: cm.name || cm.id,
+      desc: `Custom · ${cm.type||"openai"}`,
+      speed: 75,
+      speedLabel: "custom",
+      color: "#8b5cf6",
+      grounding: false,
+      thinking: false,
+    });
+  });
+  // Re-render speed panel and dropdown to show new models
+  renderSpeedPanel();
+  renderDropdown();
+}).catch(()=>{/* server not ready yet */});
+</script>
+</body>
+</html>
